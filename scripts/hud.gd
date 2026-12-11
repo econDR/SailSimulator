@@ -41,7 +41,9 @@ F avanti, B retromarcia, N folle
 Gamepad: stick sinistro
 
 Barra a sinistra → timone a dritta → prua a dritta.
-Siediti sopravento. In virata cambia lato.
+Siedi sempre sopravento, mai a cavalcioni sulla barra.
+Due mani sulla barra, una davanti all'altra.
+In virata passi sull'altro sopravento.
 Se lasci la barra, segue il carico del timone."""
 
 	menu = _label(Vector2(28, 500), 14, Color(0.85, 0.9, 0.94))

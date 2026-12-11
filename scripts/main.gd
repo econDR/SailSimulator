@@ -7,15 +7,27 @@ const HelmHudScript := preload("res://scripts/hud.gd")
 const ScenariosScript := preload("res://scripts/scenarios.gd")
 const WorldEnvScript := preload("res://scripts/world_env.gd")
 
+## Camera sits on the windward bench, never astride the tiller.
+const SEAT_X := 1.02
+const SEAT_Y := 1.42
+const SEAT_Z := 3.12
+
 var phys = BoatPhysicsScript.new()
 var boat
 var hud
 var camera: Camera3D
 var hands: Node3D
+var hand_aft: Node3D
+var hand_fwd: Node3D
+var knee: Node3D
+var tiller_view: Node3D
 var scenarios: Array[Dictionary] = []
 var scenario_index := 0
 var scenario_time := 0.0
-var seat_x := 0.62
+## +1 = seated to starboard (windward when on starboard tack), -1 = port.
+var seat_side := 1.0
+var seat_x := SEAT_X
+var crossing := false
 var help_on := true
 var dragging := false
 
@@ -37,60 +49,116 @@ func _ready() -> void:
 	boat.heel_root.add_child(camera)
 
 	hands = Node3D.new()
+	hands.name = "HelmHands"
 	camera.add_child(hands)
-	_make_hand(Vector3(-0.16, -0.28, -0.55), Color(0.86, 0.68, 0.52))
-	_make_hand(Vector3(0.16, -0.30, -0.58), Color(0.84, 0.66, 0.50))
-	var tiller_view := MeshInstance3D.new()
-	var tm := CylinderMesh.new()
-	tm.top_radius = 0.016
-	tm.bottom_radius = 0.02
-	tm.height = 0.7
-	tiller_view.mesh = tm
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color(0.42, 0.26, 0.13)
-	tiller_view.material_override = wood
-	tiller_view.rotation_degrees = Vector3(72.0, 0.0, 0.0)
-	tiller_view.position = Vector3(0.0, -0.32, -0.72)
+	# Windward knee/thigh in the near foreground: sells sitting on the bench, not astride.
+	knee = _make_knee(Color(0.22, 0.28, 0.38))
+	hands.add_child(knee)
+	# Two-handed grip along the tiller: aft hand nearer the free end, forward hand toward the rudder head.
+	hand_aft = _make_hand(Color(0.92, 0.72, 0.55))
+	hand_fwd = _make_hand(Color(0.88, 0.68, 0.50))
+	hands.add_child(hand_aft)
+	hands.add_child(hand_fwd)
+
+	tiller_view = Node3D.new()
 	tiller_view.name = "TillerView"
 	hands.add_child(tiller_view)
+	var shaft := MeshInstance3D.new()
+	var tm := CylinderMesh.new()
+	tm.top_radius = 0.015
+	tm.bottom_radius = 0.02
+	tm.height = 1.05
+	shaft.mesh = tm
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color(0.42, 0.26, 0.13)
+	shaft.material_override = wood
+	# Shaft runs forward into the scene, slightly down, across the lap from windward.
+	shaft.rotation_degrees = Vector3(82.0, 0.0, 0.0)
+	shaft.position = Vector3(0.0, -0.02, -0.12)
+	tiller_view.add_child(shaft)
+	var grip := MeshInstance3D.new()
+	var gm := SphereMesh.new()
+	gm.radius = 0.026
+	gm.height = 0.05
+	grip.mesh = gm
+	grip.material_override = wood
+	grip.position = Vector3(0.0, 0.04, 0.28)
+	tiller_view.add_child(grip)
 
 	hud = HelmHudScript.new()
 	hud.build()
 	add_child(hud)
 
-	_load_scenario(0)
+	var start_scenario := 0
+	var env_scenario := OS.get_environment("SAILSIM_CAPTURE_SCENARIO")
+	if env_scenario != "":
+		start_scenario = int(env_scenario)
+	_load_scenario(start_scenario)
 
 	if OS.get_environment("SAILSIM_CAPTURE") == "1":
 		_capture_later()
 
 
-func _make_hand(pos: Vector3, color: Color) -> void:
-	var arm := MeshInstance3D.new()
-	var mesh := CapsuleMesh.new()
-	mesh.radius = 0.035
-	mesh.height = 0.28
-	arm.mesh = mesh
+func _make_hand(color: Color) -> Node3D:
+	var root := Node3D.new()
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
-	arm.material_override = mat
-	arm.position = pos
-	arm.rotation_degrees = Vector3(70.0, 0.0, 0.0)
-	hands.add_child(arm)
+
+	# Forearm comes from the windward/outboard side of the view toward the shaft.
+	var forearm := MeshInstance3D.new()
+	var fm := CapsuleMesh.new()
+	fm.radius = 0.028
+	fm.height = 0.26
+	forearm.mesh = fm
+	forearm.material_override = mat
+	forearm.name = "Forearm"
+	root.add_child(forearm)
+
 	var palm := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.045
-	sm.height = 0.09
-	palm.mesh = sm
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.07, 0.035, 0.09)
+	palm.mesh = pm
 	palm.material_override = mat
-	palm.position = pos + Vector3(0.0, -0.02, -0.12)
-	hands.add_child(palm)
+	palm.position = Vector3(0.0, 0.0, 0.0)
+	palm.name = "Palm"
+	root.add_child(palm)
+
+	for i in 4:
+		var finger := MeshInstance3D.new()
+		var fmesh := CapsuleMesh.new()
+		fmesh.radius = 0.008
+		fmesh.height = 0.055
+		finger.mesh = fmesh
+		finger.material_override = mat
+		finger.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		finger.position = Vector3((i - 1.5) * 0.015, -0.005, -0.055)
+		root.add_child(finger)
+	return root
+
+
+func _make_knee(color: Color) -> Node3D:
+	var root := Node3D.new()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	var thigh := MeshInstance3D.new()
+	var tm := CapsuleMesh.new()
+	tm.radius = 0.07
+	tm.height = 0.34
+	thigh.mesh = tm
+	thigh.material_override = mat
+	thigh.rotation_degrees = Vector3(95.0, 0.0, 0.0)
+	root.add_child(thigh)
+	return root
 
 
 func _load_scenario(i: int) -> void:
 	scenario_index = clampi(i, 0, scenarios.size() - 1)
 	phys.apply_scenario(scenarios[scenario_index])
 	scenario_time = 0.0
-	seat_x = 0.62 if phys.windward_is_starboard() else -0.62
+	crossing = false
+	seat_side = 1.0 if phys.windward_is_starboard() else -1.0
+	seat_x = SEAT_X * seat_side
+	_pose_helm(0.0, true)
 
 
 func _physics_process(dt: float) -> void:
@@ -101,18 +169,83 @@ func _physics_process(dt: float) -> void:
 		phys.current = phys.current.lerp(sc.current_later, clampf(dt * 0.15, 0.0, 1.0))
 	phys.step(dt)
 
-	var want := 0.62 if phys.windward_is_starboard() else -0.62
-	if absf(phys.awa) < deg_to_rad(10.0):
-		want = seat_x
-	seat_x = lerpf(seat_x, want, clampf(dt * 1.8, 0.0, 1.0))
-
+	_update_seat(dt)
 	boat.update_from(phys, dt)
-	camera.position = Vector3(seat_x, 1.55, 3.15)
-	camera.rotation_degrees = Vector3(-8.0, 0.0, rad_to_deg(-phys.heel) * 0.15)
-	hands.position.x = phys.tiller * 0.55
-	hands.rotation.y = -phys.tiller * 0.35
+	_pose_helm(dt, false)
 
 	hud.refresh(phys, str(sc.name), scenarios, scenario_index)
+
+
+func _update_seat(dt: float) -> void:
+	# Target seat is always the windward bench. Never rest astride the tiller.
+	var want_side := 1.0 if phys.windward_is_starboard() else -1.0
+	# Near head-to-wind keep the previous windward side until the new tack is clear.
+	if absf(phys.awa) < deg_to_rad(14.0) and not crossing:
+		want_side = seat_side
+	elif absf(want_side - seat_side) > 0.5:
+		crossing = true
+
+	if crossing:
+		# Brief crossover only while the tack completes; settle fully on the new side.
+		var mid := 0.0
+		if absf(phys.awa) < deg_to_rad(18.0):
+			seat_x = lerpf(seat_x, mid, clampf(dt * 3.2, 0.0, 1.0))
+		else:
+			seat_side = want_side
+			seat_x = lerpf(seat_x, SEAT_X * seat_side, clampf(dt * 3.8, 0.0, 1.0))
+			if absf(seat_x - SEAT_X * seat_side) < 0.04:
+				seat_x = SEAT_X * seat_side
+				crossing = false
+	else:
+		seat_side = want_side
+		seat_x = lerpf(seat_x, SEAT_X * seat_side, clampf(dt * 2.4, 0.0, 1.0))
+		# Never leave the camera parked over the tiller as a resting pose.
+		if absf(seat_x) < SEAT_X * 0.72:
+			seat_x = SEAT_X * seat_side * 0.85
+
+
+func _pose_helm(_dt: float, snap: bool) -> void:
+	# Seat on the windward bench, looking inboard and down at the tiller across the lap.
+	var look_inboard := -seat_side * 24.0
+	camera.position = Vector3(seat_x, SEAT_Y, SEAT_Z)
+	camera.rotation_degrees = Vector3(
+		-18.0,
+		look_inboard,
+		rad_to_deg(-phys.heel) * 0.08 - seat_side * 1.5
+	)
+
+	# Grip stays in camera space in the lower FOV so both hands remain visible on either tack.
+	var tiller_deg := rad_to_deg(phys.tiller)
+	hands.position = Vector3(0.0, -0.28, -0.62)
+	hands.rotation_degrees = Vector3(0.0, tiller_deg * 0.25, 0.0)
+
+	tiller_view.position = Vector3(0.0, 0.0, 0.0)
+	tiller_view.rotation_degrees = Vector3(12.0, -seat_side * 4.0 + tiller_deg * 0.45, seat_side * 2.0)
+
+	# Knee on the windward / outboard edge of the view.
+	knee.position = Vector3(seat_side * 0.30, -0.12, 0.18)
+	knee.rotation_degrees = Vector3(8.0, -seat_side * 20.0, seat_side * 12.0)
+	knee.scale = Vector3(1.2, 1.0, 1.0)
+
+	# Aft hand nearer the free end; forward hand further along the stick toward the rudder stock.
+	hand_aft.position = Vector3(seat_side * 0.02, 0.04, 0.20)
+	hand_aft.rotation_degrees = Vector3(5.0, 0.0, -seat_side * 90.0)
+	var aft_arm: MeshInstance3D = hand_aft.get_node("Forearm")
+	aft_arm.position = Vector3(seat_side * 0.16, 0.05, 0.04)
+	aft_arm.rotation_degrees = Vector3(15.0, -seat_side * 15.0, -seat_side * 75.0)
+	var aft_palm: MeshInstance3D = hand_aft.get_node("Palm")
+	aft_palm.scale = Vector3(1.35, 1.2, 1.25)
+
+	hand_fwd.position = Vector3(seat_side * 0.01, 0.02, -0.05)
+	hand_fwd.rotation_degrees = Vector3(3.0, 0.0, -seat_side * 88.0)
+	var fwd_arm: MeshInstance3D = hand_fwd.get_node("Forearm")
+	fwd_arm.position = Vector3(seat_side * 0.17, 0.04, 0.03)
+	fwd_arm.rotation_degrees = Vector3(12.0, -seat_side * 12.0, -seat_side * 72.0)
+	var fwd_palm: MeshInstance3D = hand_fwd.get_node("Palm")
+	fwd_palm.scale = Vector3(1.3, 1.15, 1.2)
+
+	if snap:
+		seat_x = SEAT_X * seat_side
 
 
 func _read_helm(dt: float) -> void:
@@ -171,7 +304,29 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _capture_later() -> void:
-	await get_tree().create_timer(2.4).timeout
+	var delay := 2.4
+	var env_delay := OS.get_environment("SAILSIM_CAPTURE_DELAY")
+	if env_delay != "":
+		delay = float(env_delay)
+	await get_tree().create_timer(delay).timeout
+	# Optional: force a tack-side capture by nudging heading through the wind.
+	if OS.get_environment("SAILSIM_CAPTURE_TACK") == "1":
+		for i in 220:
+			phys.set_tiller_input(-deg_to_rad(0.55))
+			phys.helm_held = true
+			phys.step(1.0 / 60.0)
+			_update_seat(1.0 / 60.0)
+			boat.update_from(phys, 1.0 / 60.0)
+			_pose_helm(1.0 / 60.0, false)
+			await get_tree().process_frame
+		# Let the seat finish on the new windward bench.
+		for i in 90:
+			phys.helm_held = false
+			phys.step(1.0 / 60.0)
+			_update_seat(1.0 / 60.0)
+			boat.update_from(phys, 1.0 / 60.0)
+			_pose_helm(1.0 / 60.0, false)
+			await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	var path := OS.get_environment("SAILSIM_CAPTURE_PATH")

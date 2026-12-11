@@ -60,7 +60,7 @@ Su Netlify pubblica la cartella `export/web`.
 
 Barra a sinistra: il timone va a dritta e la prua accosta a dritta.
 
-Il timoniere siede sopravento. Quando la prua passa al vento e cambia mura, si sposta sull'altro lato.
+Il timoniere siede sempre sopravento, mai a cavalcioni sulla barra. Tiene la barra con due mani, una davanti all'altra lungo l'asta. Quando la prua passa al vento e cambia mura, si sposta tutto sull'altro sopravento.
 
 La barra resta in mano solo mentre la tieni: frecce, A D, mouse premuto, stick, oppure Spazio. Se la lasci, non torna al centro e non resta ferma. Segue il carico idrodinamico del timone.
 
