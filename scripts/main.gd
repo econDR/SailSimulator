@@ -162,16 +162,21 @@ func _load_scenario(i: int) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	# 1) Input moves the tiller immediately.
 	_read_helm(dt)
+	# 2) Hands and tiller mesh follow the tiller angle at once (before the bow turns).
+	_pose_tiller_visual()
 	scenario_time += dt
 	var sc: Dictionary = scenarios[scenario_index]
 	if float(sc.current_change_s) > 0.0 and scenario_time > float(sc.current_change_s):
 		phys.current = phys.current.lerp(sc.current_later, clampf(dt * 0.15, 0.0, 1.0))
+	# 3) Physics integrates rudder force → yaw → heading. No direct heading from keys.
 	phys.step(dt)
 
 	_update_seat(dt)
 	boat.update_from(phys, dt)
-	_pose_helm(dt, false)
+	_pose_camera_seat()
+	_pose_tiller_visual()
 
 	hud.refresh(phys, str(sc.name), scenarios, scenario_index)
 
@@ -204,7 +209,7 @@ func _update_seat(dt: float) -> void:
 			seat_x = SEAT_X * seat_side * 0.85
 
 
-func _pose_helm(_dt: float, snap: bool) -> void:
+func _pose_camera_seat() -> void:
 	# Seat on the windward bench, looking inboard and down at the tiller across the lap.
 	var look_inboard := -seat_side * 24.0
 	camera.position = Vector3(seat_x, SEAT_Y, SEAT_Z)
@@ -213,21 +218,21 @@ func _pose_helm(_dt: float, snap: bool) -> void:
 		look_inboard,
 		rad_to_deg(-phys.heel) * 0.08 - seat_side * 1.5
 	)
-
-	# Grip stays in camera space in the lower FOV so both hands remain visible on either tack.
-	var tiller_deg := rad_to_deg(phys.tiller)
-	hands.position = Vector3(0.0, -0.28, -0.62)
-	hands.rotation_degrees = Vector3(0.0, tiller_deg * 0.25, 0.0)
-
-	tiller_view.position = Vector3(0.0, 0.0, 0.0)
-	tiller_view.rotation_degrees = Vector3(12.0, -seat_side * 4.0 + tiller_deg * 0.45, seat_side * 2.0)
-
-	# Knee on the windward / outboard edge of the view.
 	knee.position = Vector3(seat_side * 0.30, -0.12, 0.18)
 	knee.rotation_degrees = Vector3(8.0, -seat_side * 20.0, seat_side * 12.0)
 	knee.scale = Vector3(1.2, 1.0, 1.0)
 
-	# Aft hand nearer the free end; forward hand further along the stick toward the rudder stock.
+
+func _pose_tiller_visual() -> void:
+	# Hands and tiller mesh track phys.tiller 1:1. Bow heading is updated only in phys.step.
+	var tiller_deg := rad_to_deg(phys.tiller)
+	hands.position = Vector3(0.0, -0.28, -0.62)
+	# Whole grip assembly yaws with the tiller so the control feel is immediate.
+	hands.rotation_degrees = Vector3(0.0, tiller_deg, 0.0)
+
+	tiller_view.position = Vector3(0.0, 0.0, 0.0)
+	tiller_view.rotation_degrees = Vector3(12.0, -seat_side * 4.0, seat_side * 2.0)
+
 	hand_aft.position = Vector3(seat_side * 0.02, 0.04, 0.20)
 	hand_aft.rotation_degrees = Vector3(5.0, 0.0, -seat_side * 90.0)
 	var aft_arm: MeshInstance3D = hand_aft.get_node("Forearm")
@@ -244,12 +249,17 @@ func _pose_helm(_dt: float, snap: bool) -> void:
 	var fwd_palm: MeshInstance3D = hand_fwd.get_node("Palm")
 	fwd_palm.scale = Vector3(1.3, 1.15, 1.2)
 
+
+func _pose_helm(_dt: float, snap: bool) -> void:
 	if snap:
 		seat_x = SEAT_X * seat_side
+	_pose_camera_seat()
+	_pose_tiller_visual()
 
 
 func _read_helm(dt: float) -> void:
-	var rate := deg_to_rad(28.0) * dt
+	# Keys and mouse only change tiller angle. They never write heading or yaw_rate.
+	var rate := deg_to_rad(38.0) * dt
 	var holding := dragging
 	if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A):
 		phys.set_tiller_input(-rate)
@@ -309,7 +319,25 @@ func _capture_later() -> void:
 	if env_delay != "":
 		delay = float(env_delay)
 	await get_tree().create_timer(delay).timeout
-	# Optional: force a tack-side capture by nudging heading through the wind.
+	# Hold tiller hard to port; capture after a few physics frames so heading has only begun to lag.
+	if OS.get_environment("SAILSIM_CAPTURE_TILLER") == "1":
+		var h0: float = phys.heading
+		phys.tiller = -deg_to_rad(30.0)
+		phys.tiller_rate = 0.0
+		phys.helm_held = true
+		_pose_tiller_visual()
+		boat.update_from(phys, 0.0)
+		await RenderingServer.frame_post_draw
+		for i in 6:
+			phys.helm_held = true
+			phys.tiller = -deg_to_rad(30.0)
+			phys.step(1.0 / 60.0)
+			boat.update_from(phys, 1.0 / 60.0)
+			_pose_camera_seat()
+			_pose_tiller_visual()
+			hud.refresh(phys, str(scenarios[scenario_index].name), scenarios, scenario_index)
+			await get_tree().process_frame
+		print("CAPTURE_TILLER tiller_deg=", rad_to_deg(phys.tiller), " heading_delta_deg=", rad_to_deg(wrapf(phys.heading - h0, -PI, PI)))
 	if OS.get_environment("SAILSIM_CAPTURE_TACK") == "1":
 		for i in 220:
 			phys.set_tiller_input(-deg_to_rad(0.55))

@@ -58,6 +58,8 @@ Su Netlify pubblica la cartella `export/web`.
 | Mouse | Trascina in orizzontale per muovere la barra |
 | Stick sinistro | Barra, se c'è un gamepad |
 
+I comandi muovono la barra e le mani subito. La prua gira solo dopo, per effetto del timone e della fisica. Non c'è uno sterzo diretto sulla prua.
+
 Barra a sinistra: il timone va a dritta e la prua accosta a dritta.
 
 Il timoniere siede sempre sopravento, mai a cavalcioni sulla barra. Tiene la barra con due mani, una davanti all'altra lungo l'asta. Quando la prua passa al vento e cambia mura, si sposta tutto sull'altro sopravento.

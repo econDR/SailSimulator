@@ -13,7 +13,8 @@ extends RefCounted
 const KN := 0.514444
 const RHO_AIR := 1.225
 const MASS := 5400.0
-const YAW_INERTIA := 28000.0
+## Higher yaw inertia so the bow lags the tiller: teaching point for control coupling.
+const YAW_INERTIA := 42000.0
 const LOA := 11.2
 const MAIN_AREA := 27.5
 const JIB_AREA := 21.0

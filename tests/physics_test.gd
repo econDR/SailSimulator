@@ -16,6 +16,7 @@ func _init() -> void:
 	failed += _check_released_tiller_follows_load()
 	failed += _check_reverse_prop_walk()
 	failed += _check_garda_default()
+	failed += _check_tiller_before_heading()
 	if failed == 0:
 		print("PHYSICS_OK")
 		quit(0)
@@ -165,4 +166,32 @@ func _check_garda_default() -> int:
 		print("FAIL default scenario is not the Alto Garda Ora")
 		return 1
 	print("OK default breeze is Alto Garda Ora")
+	return 0
+
+
+func _check_tiller_before_heading() -> int:
+	# Input must move the tiller immediately; heading only after physics integrates rudder force.
+	var p = _boat(90.0, 0.45)
+	var h0: float = p.heading
+	p.set_tiller_input(-deg_to_rad(20.0))
+	if absf(p.tiller + deg_to_rad(20.0)) > deg_to_rad(0.2):
+		print("FAIL tiller did not take input before step")
+		return 1
+	if absf(p.heading - h0) > 1e-9:
+		print("FAIL heading changed from tiller input before physics step")
+		return 1
+	p.step(1.0 / 60.0)
+	var after_one := absf(wrapf(p.heading - h0, -PI, PI))
+	for i in 40:
+		p.helm_held = true
+		p.step(1.0 / 60.0)
+	var after_many := absf(wrapf(p.heading - h0, -PI, PI))
+	print("tiller-first: tiller ", rad_to_deg(p.tiller), " heading delta 1f ", rad_to_deg(after_one), " after ", rad_to_deg(after_many))
+	if after_one >= after_many * 0.85 and after_many > deg_to_rad(2.0):
+		print("FAIL heading did not lag the tiller")
+		return 1
+	if after_many < deg_to_rad(1.5):
+		print("FAIL rudder physics did not turn the boat")
+		return 1
+	print("OK input moves tiller first; heading lags via rudder physics")
 	return 0

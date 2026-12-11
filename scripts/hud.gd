@@ -15,7 +15,7 @@ func build() -> void:
 	var panel := ColorRect.new()
 	panel.color = Color(0.04, 0.08, 0.12, 0.62)
 	panel.position = Vector2(16, 16)
-	panel.size = Vector2(400, 470)
+	panel.size = Vector2(400, 500)
 	add_child(panel)
 
 	title = _label(Vector2(28, 22), 20, Color(0.95, 0.93, 0.86))
@@ -40,13 +40,14 @@ Mouse: trascina per tenere e muovere la barra
 F avanti, B retromarcia, N folle
 Gamepad: stick sinistro
 
-Barra a sinistra → timone a dritta → prua a dritta.
+I tasti muovono la barra (mani), non la prua.
+Barra a sinistra → timone a dritta → la prua gira dopo.
 Siedi sempre sopravento, mai a cavalcioni sulla barra.
 Due mani sulla barra, una davanti all'altra.
 In virata passi sull'altro sopravento.
 Se lasci la barra, segue il carico del timone."""
 
-	menu = _label(Vector2(28, 500), 14, Color(0.85, 0.9, 0.94))
+	menu = _label(Vector2(28, 540), 14, Color(0.85, 0.9, 0.94))
 	menu.size = Vector2(460, 250)
 
 
