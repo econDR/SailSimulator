@@ -110,10 +110,28 @@ func _physics_process(dt: float) -> void:
 
 func _read_helm(dt: float) -> void:
 	var rate := deg_to_rad(28.0) * dt
+	var holding := dragging
 	if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A):
 		phys.set_tiller_input(-rate)
+		holding = true
 	if Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D):
 		phys.set_tiller_input(rate)
+		holding = true
+	if Input.is_key_pressed(KEY_SPACE):
+		holding = true
+	if Input.get_connected_joypads().size() > 0:
+		var ax := Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
+		if absf(ax) > 0.12:
+			phys.set_tiller_input(ax * rate * 1.4)
+			holding = true
+	phys.helm_held = holding
+	if Input.is_key_pressed(KEY_F):
+		phys.set_throttle(0.7)
+	if Input.is_key_pressed(KEY_B):
+		phys.set_throttle(-0.85)
+	if Input.is_key_pressed(KEY_N):
+		phys.engine = true
+		phys.throttle = 0.0
 	if Input.is_key_pressed(KEY_Q):
 		phys.nudge_main(0.35 * dt)
 	if Input.is_key_pressed(KEY_E):
@@ -122,17 +140,15 @@ func _read_helm(dt: float) -> void:
 		phys.nudge_jib(0.35 * dt)
 	if Input.is_key_pressed(KEY_C):
 		phys.nudge_jib(-0.35 * dt)
-	if Input.get_connected_joypads().size() > 0:
-		var ax := Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
-		if absf(ax) > 0.12:
-			phys.set_tiller_input(ax * rate * 1.4)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var k := event as InputEventKey
-		if k.keycode >= KEY_1 and k.keycode <= KEY_8:
+		if k.keycode >= KEY_1 and k.keycode <= KEY_9:
 			_load_scenario(k.keycode - KEY_1)
+		elif k.keycode == KEY_0:
+			_load_scenario(9)
 		elif k.keycode == KEY_R:
 			_load_scenario(scenario_index)
 		elif k.keycode == KEY_H:

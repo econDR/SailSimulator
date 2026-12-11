@@ -22,6 +22,12 @@ const JIB_AREA := 21.0
 var drive_gain := 1.0
 var helm_weather := 1.0
 var rudder_gain := 1.0
+## Rudder torque felt at the tiller. Higher makes the free tiller move faster.
+var tiller_load_gain := 1.0
+var tiller_inertia := 0.55
+var tiller_damping := 1.15
+## Right-handed propeller: clockwise when seen from astern and going ahead.
+var prop_hand := 1.0
 
 var pos := Vector2.ZERO
 var heading := 0.0
@@ -34,7 +40,16 @@ var leeway := 0.0
 
 ## Positive tiller angle = tiller moved to starboard, radians.
 var tiller := 0.0
+var tiller_rate := 0.0
+## True while the helmsman is holding the tiller. When false, the load moves it.
+var helm_held := true
+## Signed load felt by the helmsman. Positive pushes the tiller toward starboard.
+var helm_load := 0.0
 var rudder := 0.0
+var engine := false
+## -1 reverse, 0 neutral, +1 ahead.
+var throttle := 0.0
+var prop_wash := 0.0
 var main_sheet := 0.2
 var jib_sheet := 0.18
 
@@ -76,7 +91,13 @@ func apply_scenario(s: Dictionary) -> void:
 	heel_rate = 0.0
 	leeway = 0.0
 	tiller = 0.0
+	tiller_rate = 0.0
+	helm_held = true
+	helm_load = 0.0
 	rudder = 0.0
+	engine = bool(s.get("engine", false))
+	throttle = float(s.get("throttle", 0.0))
+	prop_wash = 0.0
 	main_sheet = float(s.main_sheet)
 	jib_sheet = float(s.jib_sheet)
 	wind_from = deg_to_rad(float(s.wind_from_deg))
@@ -87,7 +108,14 @@ func apply_scenario(s: Dictionary) -> void:
 
 
 func set_tiller_input(delta_rad: float) -> void:
+	helm_held = true
 	tiller = clampf(tiller + delta_rad, deg_to_rad(-34.0), deg_to_rad(34.0))
+	tiller_rate = 0.0
+
+
+func set_throttle(value: float) -> void:
+	engine = true
+	throttle = clampf(value, -1.0, 1.0)
 
 
 func nudge_main(delta: float) -> void:
@@ -99,6 +127,8 @@ func nudge_jib(delta: float) -> void:
 
 
 func step(dt: float) -> void:
+	_update_prop(dt)
+	_update_free_tiller(dt)
 	# Direct linkage: tiller to starboard puts the rudder trailing edge to port.
 	rudder = -tiller
 
@@ -154,9 +184,12 @@ func step(dt: float) -> void:
 	var drag := 180.0 * speed * absf(speed) + 55.0 * speed
 	if absf(speed) > hull_speed * 0.72:
 		drag += 420.0 * pow(absf(speed) - hull_speed * 0.72, 2.0) * signf(speed)
-	var accel := (drive_n - drag) / MASS
+	var thrust := 0.0
+	if engine:
+		thrust = throttle * (5200.0 if throttle >= 0.0 else 3800.0)
+	var accel := (drive_n + thrust - drag) / MASS
 	speed += accel * dt
-	speed = clampf(speed, -1.2, hull_speed * 1.08)
+	speed = clampf(speed, -2.2, hull_speed * 1.08)
 
 	# Leeway from side force against keel lift, which needs speed.
 	var keel := 9000.0 * speed * absf(speed) + 400.0
@@ -172,9 +205,11 @@ func step(dt: float) -> void:
 	heel = clampf(heel, deg_to_rad(-42.0), deg_to_rad(42.0))
 
 	# Rudder needs flow. Positive rudder (trailing edge starboard) yaws to starboard.
-	var flow := speed
+	# Flow past the rudder includes prop wash, so the engine still gives steerage.
+	var flow := speed + prop_wash
 	var rudder_force := rudder_gain * 2100.0 * flow * absf(flow) * sin(rudder * 1.15)
 	var yaw_torque := rudder_force * 4.6
+	yaw_torque += _prop_walk_torque()
 
 	# Weather helm: heeled boat wants to round up, toward the wind.
 	# Extra main drive aft of the keel adds weather helm; extra jib reduces it.
@@ -194,9 +229,114 @@ func step(dt: float) -> void:
 
 	pos += vel_ground * dt
 
-	in_irons = absf(twa) < deg_to_rad(32.0) and speed < 1.6
+	_refresh_helm_load()
+	in_irons = absf(twa) < deg_to_rad(32.0) and speed < 1.6 and not engine
 	point_of_sail = _point_name(absf(rad_to_deg(twa)))
+	if engine and throttle < -0.1:
+		point_of_sail = "Retromarcia"
+	elif engine and throttle > 0.1:
+		point_of_sail = "Marcia avanti"
 	hint = _hint()
+
+
+func _update_prop(dt: float) -> void:
+	if not engine or absf(throttle) < 0.05:
+		prop_wash = lerpf(prop_wash, 0.0, clampf(dt * 3.0, 0.0, 1.0))
+		return
+	# Ahead wash runs aft over the rudder and adds steerage.
+	# Astern wash is weaker and strikes the rudder from behind.
+	var target := throttle * (2.4 if throttle > 0.0 else 1.5)
+	prop_wash = lerpf(prop_wash, target, clampf(dt * 2.5, 0.0, 1.0))
+
+
+func _prop_walk_torque() -> float:
+	if not engine or absf(throttle) < 0.05:
+		return 0.0
+	# Right-handed prop in reverse walks the stern to port, so the bow goes to starboard.
+	# Ahead, the walk is weaker and the opposite way.
+	if throttle < 0.0:
+		return prop_hand * 4200.0 * absf(throttle)
+	return -prop_hand * 700.0 * throttle
+
+
+func _rudder_flow() -> Dictionary:
+	# Water velocity relative to the hull, plus prop wash along the keel.
+	var along := speed + prop_wash
+	var lateral := sway - yaw_rate * 4.2
+	if engine and throttle < -0.05:
+		# Reverse swirl of a right-handed prop loads the starboard face and walks the stern to port.
+		lateral += prop_hand * 0.55 * absf(throttle)
+	var flow_speed := sqrt(along * along + lateral * lateral)
+	return {"along": along, "lateral": lateral, "speed": flow_speed}
+
+
+func _refresh_helm_load() -> void:
+	var flow := _rudder_flow()
+	var along: float = flow.along
+	var lateral: float = flow.lateral
+	var flow_speed: float = flow.speed
+	var q := flow_speed * flow_speed
+	# Inflow angle relative to the centerline. Ahead, water arrives from the bow.
+	var inflow := 0.0
+	if flow_speed > 0.05:
+		if along >= 0.0:
+			inflow = atan2(lateral, maxf(along, 0.05))
+		else:
+			inflow = atan2(lateral, minf(along, -0.05))
+	var aoa := rudder - inflow
+	# Ahead, the blade is stable: torque turns the rudder toward the flow, which
+	# moves the tiller the other way. Astern, the same blade is unstable and runs away.
+	var stable := 1.0 if along >= 0.0 else -1.15
+	var rudder_torque := -stable * q * sin(clampf(aoa, -1.2, 1.2)) * 0.085
+	# Linkage: rudder = -tiller, so a torque that decreases rudder angle increases tiller angle.
+	var tiller_torque := -rudder_torque
+	# Weather helm is felt as a pull toward leeward. Releasing it lets the boat round up.
+	var weather_pull := 0.0
+	if weather_helm > 0.0:
+		weather_pull = -tack_side * weather_helm * q * 0.012
+	elif weather_helm < 0.0:
+		weather_pull = tack_side * absf(weather_helm) * q * 0.008
+	# Sailing loads are scaled up so a released tiller moves at a readable pace.
+	helm_load = (tiller_torque + weather_pull) * tiller_load_gain * 220.0
+	if along < 0.0 and engine and throttle < -0.05:
+		# Prop walk bias so a centered tiller still starts to run away in reverse.
+		helm_load += prop_hand * 0.35 * absf(throttle) * maxf(q, 0.4)
+
+
+func _update_free_tiller(dt: float) -> void:
+	_refresh_helm_load()
+	if helm_held:
+		tiller_rate = 0.0
+		return
+	var accel := helm_load / maxf(tiller_inertia, 0.05) - tiller_rate * tiller_damping
+	tiller_rate += accel * dt
+	tiller_rate = clampf(tiller_rate, deg_to_rad(-42.0), deg_to_rad(42.0))
+	tiller += tiller_rate * dt
+	var limit := deg_to_rad(34.0)
+	if tiller > limit:
+		tiller = limit
+		tiller_rate = minf(tiller_rate, 0.0)
+	elif tiller < -limit:
+		tiller = -limit
+		tiller_rate = maxf(tiller_rate, 0.0)
+
+
+func helm_load_label() -> String:
+	if absf(helm_load) < 0.04:
+		return "leggero"
+	if helm_load > 0.0:
+		return "tira a dritta %.2f" % helm_load
+	return "tira a sinistra %.2f" % absf(helm_load)
+
+
+func gear_label() -> String:
+	if not engine:
+		return "motore spento"
+	if throttle > 0.1:
+		return "motore, marcia avanti"
+	if throttle < -0.1:
+		return "motore, retromarcia, elica destrorsa"
+	return "motore, folle"
 
 
 func _sail_force(sheet: float, area: float, is_main: bool) -> Dictionary:
@@ -288,6 +428,10 @@ func _point_name(twa_deg: float) -> String:
 
 
 func _hint() -> String:
+	if engine and throttle < -0.1:
+		return "Retromarcia, elica destrorsa: la poppa scarroccia a sinistra. Se lasci la barra, il carico la porta via."
+	if not helm_held and absf(helm_load) > 0.08:
+		return "Barra libera: segue il carico del timone. Riprendila con le frecce o il mouse."
 	if in_irons:
 		return "Sei in filo. Poggia con la barra e riprendi abbrivio, poi orza."
 	if main_luff and absf(twa) < deg_to_rad(80.0):

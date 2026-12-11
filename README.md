@@ -48,7 +48,9 @@ Su Netlify pubblica la cartella `export/web`.
 | ← → oppure A D | Sposta la barra |
 | Q E | Lasca / cazza la randa |
 | Z C | Lasca / cazza il fiocco |
-| 1–8 | Scenari |
+| 1–9 e 0 | Scenari |
+| Spazio | Tiene la barra senza muoverla |
+| F B N | Motore avanti, retromarcia, folle |
 | R | Riparti dallo scenario |
 | H | Comandi |
 | Mouse | Trascina in orizzontale per muovere la barra |
@@ -57,6 +59,8 @@ Su Netlify pubblica la cartella `export/web`.
 Barra a sinistra: il timone va a dritta e la prua accosta a dritta.
 
 Il timoniere siede sopravento. Quando la prua passa al vento e cambia mura, si sposta sull'altro lato.
+
+La barra resta in mano solo mentre la tieni: frecce, A D, mouse premuto, stick, oppure Spazio. Se la lasci, non torna al centro e non resta ferma. Segue il carico idrodinamico del timone.
 
 ## Cosa simula il modello
 
@@ -69,7 +73,9 @@ Il modello sta in `scripts/boat_physics.gd`. I coefficienti in cima al file sono
 - La spinta avanza la barca. La forza laterale produce sbandamento e un poco di scarroccio.
 - Resistenza di carena, con un aumento vicino alla velocità di dislocamento. Non c'è planata.
 - Timone: l'efficacia cresce con la velocità sull'acqua. A barca ferma la barra conta poco.
-- Barra orziera: con lo sbandamento, e con più spinta di randa che di fiocco, la barca tende a orzare. Il contrario, più lieve, è la barra poggera.
+- Carico sulla barra: il momento nasce dal flusso sul timone, dalla velocità, dall'angolo rispetto al flusso e dal verso del flusso. In marcia avanti il timone è stabile e il carico tende ad allinearlo al flusso. In retromarcia il timone è instabile: se la barra è libera, scappa verso il fine corsa.
+- Barra orziera: con lo sbandamento, e con più spinta di randa che di fiocco, la barca tende a orzare. Il carico tira la barra verso sottovento. Il contrario, più lieve, è la barra poggera.
+- Elica destrorsa: in retromarcia la poppa scarroccia a sinistra e la barra libera segue quel carico. In marcia avanti l'effetto evolutivo è più debole e di verso opposto. Il flusso dell'elica sul timone dà un poco di governo anche a barca lenta.
 - Corrente: sposta la rotta sul fondo. In due scenari la corrente cambia dopo qualche decina di secondi.
 - Mure: il lato del vento apparente decide sopravento e la posizione del timoniere.
 
@@ -82,16 +88,26 @@ Il modello sta in `scripts/boat_physics.gd`. I coefficienti in cima al file sono
 - Equipaggio, peso mobile, terzaroli.
 - Collisione con costa, rocce o fondale.
 - Strumenti da regata, polari misurate, idrodinamica CFD.
+- Geometria reale del timone, compensazione, attrito dei frenelli. Il carico è un modello didattico.
+- Motore come propulsione completa: niente marce, coppia, o curva di potenza. Serve a mostrare il carico in retromarcia.
 
 Le andature e i tempi di risposta sono plausibili per l'insegnamento, non una previsione di prestazione di una barca reale.
 
+## Vento predefinito
+
+L'allenamento è ambientato sull'Alto Garda. In stagione, il pomeriggio, l'Ora da sud soffia spesso sui 12–16 nodi. Il valore predefinito è 14 nodi da sud. L'Ora tesa è 16 nodi. Il Pelèr del mattino, da nord, è 12–13 nodi. Sono valori tipici da allenamento, non una previsione.
+
 ## Scenari
 
-1. Bolina stretta
-2. Bolina larga
-3. Traverso
-4. Lasco
-5. Poppa
-6. Virata
-7. Corrente al traverso, che poi cambia
-8. Corrente contraria, che poi cambia
+1. Alto Garda — Ora, bolina, 14 nodi da sud
+2. Alto Garda — Ora tesa, traverso, 16 nodi
+3. Alto Garda — Pelèr, bolina, 13 nodi da nord
+4. Bolina larga, Ora
+5. Lasco, Ora
+6. Poppa, Pelèr
+7. Virata, Ora
+8. Corrente al traverso, che poi cambia
+9. Corrente contraria, che poi cambia
+0. Retromarcia con elica destrorsa
+
+Per sentire il carico: in bolina, tieni la barra un momento e poi lasciala. Il carico orziero la tira verso sottovento. Nello scenario 0, lascia la barra in retromarcia: scappa seguendo il carico del timone, e la prua accosta per l'effetto evolutivo. F, B e N cambiano la marcia anche negli altri scenari.

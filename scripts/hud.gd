@@ -13,7 +13,7 @@ func build() -> void:
 	var panel := ColorRect.new()
 	panel.color = Color(0.04, 0.08, 0.12, 0.62)
 	panel.position = Vector2(16, 16)
-	panel.size = Vector2(372, 430)
+	panel.size = Vector2(400, 470)
 	add_child(panel)
 
 	title = _label(Vector2(28, 22), 20, Color(0.95, 0.93, 0.86))
@@ -30,17 +30,20 @@ func build() -> void:
 ← →  oppure  A D    barra
 Q E    scotta randa (lasca / cazza)
 Z C    scotta fiocco
-1–8    scenari
+1–9 e 0  scenari
 R      riparti dallo scenario
 H      mostra o nascondi i comandi
-Mouse: trascina in orizzontale sulla barra
+Spazio tiene la barra senza muoverla
+Mouse: trascina per tenere e muovere la barra
+F avanti, B retromarcia, N folle
 Gamepad: stick sinistro
 
 Barra a sinistra → timone a dritta → prua a dritta.
-Siediti sopravento. In virata cambia lato."""
+Siediti sopravento. In virata cambia lato.
+Se lasci la barra, segue il carico del timone."""
 
-	menu = _label(Vector2(28, 460), 14, Color(0.85, 0.9, 0.94))
-	menu.size = Vector2(420, 200)
+	menu = _label(Vector2(28, 500), 14, Color(0.85, 0.9, 0.94))
+	menu.size = Vector2(460, 250)
 
 
 func _label(pos: Vector2, size: int, color: Color) -> Label:
@@ -61,6 +64,7 @@ func refresh(phys: BoatPhysics, scenario: String, scenarios: Array[Dictionary], 
 	var cog := fposmod(rad_to_deg(phys.cog), 360.0)
 	var side := "sopravento a dritta" if phys.windward_is_starboard() else "sopravento a sinistra"
 	var helm := "orziera" if phys.weather_helm > 0.2 else ("poggera" if phys.weather_helm < -0.1 else "neutra")
+	var hold := "tenuta" if phys.helm_held else "libera"
 	var trim_m := "fileggia" if phys.main_luff else ("stallata" if phys.main_stall else "portante")
 	var trim_j := "fileggia" if phys.jib_luff else ("stallata" if phys.jib_stall else "portante")
 	body.text = """%s
@@ -75,9 +79,11 @@ Vento reale     da %03.0f°   %.1f kn
 Vento apparente %.0f°   %.1f kn
 Corrente        %.1f kn
 
-Barra  %+.0f°     Timone  %+.0f°
+Barra  %+.0f°     Timone  %+.0f°   %s
+Carico  %s
 Sbandamento  %.0f°     Scarroccio  %.1f°
 Barra %s
+%s
 
 Randa  %s   scotta %.0f%%
 Fiocco %s   scotta %.0f%%""" % [
@@ -96,9 +102,12 @@ Fiocco %s   scotta %.0f%%""" % [
 		phys.knots(phys.current.length()),
 		rad_to_deg(phys.tiller),
 		rad_to_deg(phys.rudder),
+		hold,
+		phys.helm_load_label(),
 		rad_to_deg(phys.heel),
 		rad_to_deg(phys.leeway),
 		helm,
+		phys.gear_label(),
 		trim_m,
 		phys.main_sheet * 100.0,
 		trim_j,
@@ -108,7 +117,8 @@ Fiocco %s   scotta %.0f%%""" % [
 	var lines := "Scenari\n"
 	for i in scenarios.size():
 		var mark := "▸ " if i == index else "   "
-		lines += "%s%d  %s\n" % [mark, i + 1, scenarios[i].name]
+		var key := str(i + 1) if i < 9 else "0"
+		lines += "%s%s  %s\n" % [mark, key, scenarios[i].name]
 	menu.text = lines
 
 

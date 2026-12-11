@@ -9,6 +9,9 @@ func _init() -> void:
 	failed += _check_drive_on_reach()
 	failed += _check_sheet_matters()
 	failed += _check_current_drifts()
+	failed += _check_released_tiller_follows_load()
+	failed += _check_reverse_prop_walk()
+	failed += _check_garda_default()
 	if failed == 0:
 		print("PHYSICS_OK")
 		quit(0)
@@ -90,4 +93,72 @@ func _check_current_drifts() -> int:
 		print("FAIL current did not set the boat")
 		return 1
 	print("OK current sets the track")
+	return 0
+
+
+func _check_released_tiller_follows_load() -> int:
+	var p := _boat(45.0, 0.16)
+	p.helm_held = true
+	for i in 180:
+		p.helm_held = true
+		p.step(1.0 / 60.0)
+	var held := p.tiller
+	var load := p.helm_load
+	p.helm_held = false
+	for i in 90:
+		p.helm_held = false
+		p.step(1.0 / 60.0)
+	print("released tiller ", rad_to_deg(held), " -> ", rad_to_deg(p.tiller), " load was ", load, " heel ", rad_to_deg(p.heel), " weather ", p.weather_helm, " tack ", p.tack_side)
+	if absf(p.tiller - held) < deg_to_rad(0.4):
+		print("FAIL released tiller did not follow the rudder load")
+		return 1
+	print("OK released tiller follows hydrodynamic load")
+	return 0
+
+
+func _check_reverse_prop_walk() -> int:
+	var p := BoatPhysics.new()
+	p.apply_scenario({
+		"heading_deg": 90.0,
+		"speed_kn": 0.2,
+		"main_sheet": 0.7,
+		"jib_sheet": 0.7,
+		"wind_from_deg": 15.0,
+		"wind_kn": 6.0,
+		"current": Vector2.ZERO,
+		"engine": true,
+		"throttle": -0.85,
+	})
+	var h0 := p.heading
+	p.tiller = deg_to_rad(1.5)
+	var peak := 0.0
+	for i in 150:
+		p.helm_held = false
+		p.step(1.0 / 60.0)
+		peak = maxf(peak, absf(p.tiller))
+	print("reverse heading delta ", rad_to_deg(wrapf(p.heading - h0, -PI, PI)), " tiller ", rad_to_deg(p.tiller), " peak ", rad_to_deg(peak), " speed ", p.knots(p.speed), " load ", p.helm_load)
+	if p.speed >= -0.2:
+		print("FAIL reverse did not gather sternway")
+		return 1
+	if peak < deg_to_rad(6.0):
+		print("FAIL released tiller did not run away in reverse")
+		return 1
+	# Right-handed prop in reverse walks the stern to port, bow to starboard.
+	if wrapf(p.heading - h0, -PI, PI) <= deg_to_rad(1.0):
+		print("FAIL reverse prop walk did not turn the bow to starboard")
+		return 1
+	print("OK reverse prop walk and tiller runaway")
+	return 0
+
+
+func _check_garda_default() -> int:
+	var scenarios := Scenarios.all()
+	var first: Dictionary = scenarios[0]
+	if float(first.wind_kn) < 12.0 or float(first.wind_kn) > 16.0:
+		print("FAIL default breeze outside Alto Garda training range")
+		return 1
+	if str(first.name).find("Ora") < 0:
+		print("FAIL default scenario is not the Alto Garda Ora")
+		return 1
+	print("OK default breeze is Alto Garda Ora")
 	return 0
