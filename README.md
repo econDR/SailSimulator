@@ -14,6 +14,8 @@ godot --path .
 
 Oppure apri `project.godot` nell'editor e premi Play.
 
+Su un clone nuovo non serve importare a mano le classi: `main.gd` e i test usano `preload("res://scripts/...")`, così la prima esecuzione funziona anche senza la cache `.godot`.
+
 Test della fisica, senza finestra:
 
 ```bash

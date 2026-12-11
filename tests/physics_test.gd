@@ -1,6 +1,10 @@
 extends SceneTree
 
 ## Headless checks for tiller sense, wind drive, and tack seating.
+## Uses preload so a fresh clone works before .godot class cache exists.
+
+const BoatPhysicsScript := preload("res://scripts/boat_physics.gd")
+const ScenariosScript := preload("res://scripts/scenarios.gd")
 
 
 func _init() -> void:
@@ -20,8 +24,8 @@ func _init() -> void:
 		quit(1)
 
 
-func _boat(heading_deg: float, sheet: float) -> BoatPhysics:
-	var p := BoatPhysics.new()
+func _boat(heading_deg: float, sheet: float):
+	var p = BoatPhysicsScript.new()
 	p.apply_scenario({
 		"heading_deg": heading_deg,
 		"speed_kn": 4.5,
@@ -35,8 +39,8 @@ func _boat(heading_deg: float, sheet: float) -> BoatPhysics:
 
 
 func _check_tiller_sense() -> int:
-	var p := _boat(90.0, 0.45)
-	var h0 := p.heading
+	var p = _boat(90.0, 0.45)
+	var h0: float = p.heading
 	for i in 90:
 		p.set_tiller_input(-deg_to_rad(0.3))
 		p.step(1.0 / 60.0)
@@ -52,8 +56,8 @@ func _check_tiller_sense() -> int:
 
 
 func _check_drive_on_reach() -> int:
-	var p := _boat(90.0, 0.48)
-	var s0 := p.speed
+	var p = _boat(90.0, 0.48)
+	var s0: float = p.speed
 	for i in 240:
 		p.step(1.0 / 60.0)
 	print("reach speed ", p.knots(p.speed), " from ", p.knots(s0), " drive ", p.drive_n, " aws ", p.knots(p.aws), " awa ", rad_to_deg(p.awa), " point ", p.point_of_sail)
@@ -68,8 +72,8 @@ func _check_drive_on_reach() -> int:
 
 
 func _check_sheet_matters() -> int:
-	var tight := _boat(45.0, 0.12)
-	var eased := _boat(45.0, 0.85)
+	var tight = _boat(45.0, 0.12)
+	var eased = _boat(45.0, 0.85)
 	for i in 180:
 		tight.step(1.0 / 60.0)
 		eased.step(1.0 / 60.0)
@@ -82,8 +86,8 @@ func _check_sheet_matters() -> int:
 
 
 func _check_current_drifts() -> int:
-	var still := _boat(90.0, 0.48)
-	var drift := _boat(90.0, 0.48)
+	var still = _boat(90.0, 0.48)
+	var drift = _boat(90.0, 0.48)
 	drift.current = Vector2(0.8, 0.0)
 	for i in 180:
 		still.step(1.0 / 60.0)
@@ -97,13 +101,13 @@ func _check_current_drifts() -> int:
 
 
 func _check_released_tiller_follows_load() -> int:
-	var p := _boat(45.0, 0.16)
+	var p = _boat(45.0, 0.16)
 	p.helm_held = true
 	for i in 180:
 		p.helm_held = true
 		p.step(1.0 / 60.0)
-	var held := p.tiller
-	var load := p.helm_load
+	var held: float = p.tiller
+	var load: float = p.helm_load
 	p.helm_held = false
 	for i in 90:
 		p.helm_held = false
@@ -117,7 +121,7 @@ func _check_released_tiller_follows_load() -> int:
 
 
 func _check_reverse_prop_walk() -> int:
-	var p := BoatPhysics.new()
+	var p = BoatPhysicsScript.new()
 	p.apply_scenario({
 		"heading_deg": 90.0,
 		"speed_kn": 0.2,
@@ -129,7 +133,7 @@ func _check_reverse_prop_walk() -> int:
 		"engine": true,
 		"throttle": -0.85,
 	})
-	var h0 := p.heading
+	var h0: float = p.heading
 	p.tiller = deg_to_rad(1.5)
 	var peak := 0.0
 	for i in 150:
@@ -152,7 +156,7 @@ func _check_reverse_prop_walk() -> int:
 
 
 func _check_garda_default() -> int:
-	var scenarios := Scenarios.all()
+	var scenarios: Array = ScenariosScript.all()
 	var first: Dictionary = scenarios[0]
 	if float(first.wind_kn) < 12.0 or float(first.wind_kn) > 16.0:
 		print("FAIL default breeze outside Alto Garda training range")

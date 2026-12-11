@@ -1,8 +1,15 @@
 extends Node3D
 
-var phys := BoatPhysics.new()
-var boat: BoatVisual
-var hud: HelmHud
+## Preload script classes so a fresh clone works before Godot writes .godot class cache.
+const BoatPhysicsScript := preload("res://scripts/boat_physics.gd")
+const BoatVisualScript := preload("res://scripts/boat_visual.gd")
+const HelmHudScript := preload("res://scripts/hud.gd")
+const ScenariosScript := preload("res://scripts/scenarios.gd")
+const WorldEnvScript := preload("res://scripts/world_env.gd")
+
+var phys = BoatPhysicsScript.new()
+var boat
+var hud
 var camera: Camera3D
 var hands: Node3D
 var scenarios: Array[Dictionary] = []
@@ -14,12 +21,12 @@ var dragging := false
 
 
 func _ready() -> void:
-	scenarios = Scenarios.all()
-	var world := WorldEnv.new()
+	scenarios = ScenariosScript.all()
+	var world = WorldEnvScript.new()
 	world.build()
 	add_child(world)
 
-	boat = BoatVisual.new()
+	boat = BoatVisualScript.new()
 	boat.build()
 	add_child(boat)
 
@@ -47,7 +54,7 @@ func _ready() -> void:
 	tiller_view.name = "TillerView"
 	hands.add_child(tiller_view)
 
-	hud = HelmHud.new()
+	hud = HelmHudScript.new()
 	hud.build()
 	add_child(hud)
 

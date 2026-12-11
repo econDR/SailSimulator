@@ -1,6 +1,8 @@
 class_name HelmHud
 extends CanvasLayer
 
+const BoatPhysicsScript := preload("res://scripts/boat_physics.gd")
+
 var title: Label
 var body: Label
 var hint: Label
@@ -57,7 +59,7 @@ func _label(pos: Vector2, size: int, color: Color) -> Label:
 	return l
 
 
-func refresh(phys: BoatPhysics, scenario: String, scenarios: Array[Dictionary], index: int) -> void:
+func refresh(phys: BoatPhysicsScript, scenario: String, scenarios: Array[Dictionary], index: int) -> void:
 	scenario_name = scenario
 	var wind_from := fposmod(rad_to_deg(phys.wind_from), 360.0)
 	var hdg := fposmod(rad_to_deg(phys.heading), 360.0)

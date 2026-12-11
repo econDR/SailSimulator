@@ -2,6 +2,7 @@ class_name BoatVisual
 extends Node3D
 
 ## Procedural 11 m sloop: fractional rig, swept spreaders, running backstays, no backstay.
+const BoatPhysicsScript := preload("res://scripts/boat_physics.gd")
 
 var tiller_pivot: Node3D
 var boom: Node3D
@@ -168,7 +169,7 @@ func build() -> void:
 	rudder.add_child(blade)
 
 
-func update_from(phys: BoatPhysics, dt: float) -> void:
+func update_from(phys: BoatPhysicsScript, dt: float) -> void:
 	position = Vector3(phys.pos.x, 0.0, -phys.pos.y)
 	rotation.y = -phys.heading
 	heel_root.rotation.z = phys.heel
