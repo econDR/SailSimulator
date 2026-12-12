@@ -58,11 +58,11 @@ Su Netlify pubblica la cartella `export/web`.
 | Mouse | Trascina in orizzontale per muovere la barra |
 | Stick sinistro | Barra, se c'è un gamepad |
 
-I comandi muovono la barra e le mani subito. La prua gira solo dopo, per effetto del timone e della fisica. Non c'è uno sterzo diretto sulla prua.
+I comandi muovono l'estremità della barra (le mani) subito. La prua gira solo dopo, per effetto del timone e della fisica. Non c'è uno sterzo diretto sulla prua.
 
-Barra a sinistra: il timone va a dritta e la prua accosta a dritta.
+La barra è l'opposto del volante: barra a babordo → prua a dritta. Spingi o tira l'estremità verso di te / via da te (moto trasversale). Il perno (testa del timone / specchio di poppa) resta fuori campo in prima persona; entrambe le mani stanno sull'estremità libera, davanti al perno, e spingono o tirano insieme.
 
-Il timoniere siede sempre sopravento, mai a cavalcioni sulla barra. Tiene la barra con due mani, una davanti all'altra lungo l'asta. Quando la prua passa al vento e cambia mura, si sposta tutto sull'altro sopravento.
+Il timoniere siede sempre sopravento, mai a cavalcioni sulla barra. Quando la prua passa al vento e cambia mura, si sposta tutto sull'altro sopravento.
 
 La barra resta in mano solo mentre la tieni: frecce, A D, mouse premuto, stick, oppure Spazio. Se la lasci, non torna al centro e non resta ferma. Segue il carico idrodinamico del timone.
 

@@ -203,7 +203,8 @@ func build() -> void:
 
 	tiller_pivot = Node3D.new()
 	tiller_pivot.name = "TillerPivot"
-	tiller_pivot.position = Vector3(0.0, 0.98, 4.55)
+	# Stock at the transom (specchio di poppa); free end reaches forward into the cockpit.
+	tiller_pivot.position = Vector3(0.0, 0.98, 4.88)
 	heel_root.add_child(tiller_pivot)
 	var stock := MeshInstance3D.new()
 	var stock_mesh := CylinderMesh.new()

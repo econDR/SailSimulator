@@ -16,11 +16,13 @@ var phys = BoatPhysicsScript.new()
 var boat
 var hud
 var camera: Camera3D
-var hands: Node3D
-var hand_aft: Node3D
-var hand_fwd: Node3D
+## Assembly origin = tiller head / rudder stock at the stern. Off screen in FP.
+var tiller_assembly: Node3D
+var hand_end: Node3D
+var hand_mid: Node3D
 var knee: Node3D
-var tiller_view: Node3D
+var tiller_shaft: MeshInstance3D
+var tiller_grip: MeshInstance3D
 var scenarios: Array[Dictionary] = []
 var scenario_index := 0
 var scenario_time := 0.0
@@ -30,6 +32,13 @@ var seat_x := SEAT_X
 var crossing := false
 var help_on := true
 var dragging := false
+
+## Camera-local pivot: just under the bottom of the FOV (stock off screen).
+## Short visible stick: free end in the lower third, swing stays on screen at ±28°.
+const PIVOT_CAM := Vector3(0.0, -0.58, 0.08)
+## Free end of the stick in pivot-local space: ahead (−Z) and up into the lap.
+const FREE_END_LOCAL := Vector3(0.0, 0.30, -0.52)
+const SHAFT_LEN := 0.60
 
 
 func _ready() -> void:
@@ -48,42 +57,50 @@ func _ready() -> void:
 	camera.current = true
 	boat.heel_root.add_child(camera)
 
-	hands = Node3D.new()
-	hands.name = "HelmHands"
-	camera.add_child(hands)
-	# Windward knee/thigh in the near foreground: sells sitting on the bench, not astride.
+	# Knee is a camera sibling — does not yaw with the tiller.
 	knee = _make_knee(Color(0.22, 0.28, 0.38))
-	hands.add_child(knee)
-	# Two-handed grip along the tiller: aft hand nearer the free end, forward hand toward the rudder head.
-	hand_aft = _make_hand(Color(0.92, 0.72, 0.55))
-	hand_fwd = _make_hand(Color(0.88, 0.68, 0.50))
-	hands.add_child(hand_aft)
-	hands.add_child(hand_fwd)
+	camera.add_child(knee)
 
-	tiller_view = Node3D.new()
-	tiller_view.name = "TillerView"
-	hands.add_child(tiller_view)
-	var shaft := MeshInstance3D.new()
-	var tm := CylinderMesh.new()
-	tm.top_radius = 0.015
-	tm.bottom_radius = 0.02
-	tm.height = 1.05
-	shaft.mesh = tm
+	# Tiller assembly origin = stern pivot (stock). Hands are children so both swing together.
+	tiller_assembly = Node3D.new()
+	tiller_assembly.name = "TillerAssembly"
+	camera.add_child(tiller_assembly)
+
 	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color(0.42, 0.26, 0.13)
-	shaft.material_override = wood
-	# Shaft runs forward into the scene, slightly down, across the lap from windward.
-	shaft.rotation_degrees = Vector3(82.0, 0.0, 0.0)
-	shaft.position = Vector3(0.0, -0.02, -0.12)
-	tiller_view.add_child(shaft)
-	var grip := MeshInstance3D.new()
+	wood.albedo_color = Color(0.55, 0.30, 0.12)
+	wood.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	# Viewmodel: draw over cockpit mesh so the stick stays readable in FP.
+	wood.no_depth_test = true
+	# Draw shaft above hands so the stick reads through the grip.
+	wood.render_priority = 12
+
+	tiller_shaft = MeshInstance3D.new()
+	var tm := CylinderMesh.new()
+	tm.top_radius = 0.022
+	tm.bottom_radius = 0.030
+	tm.height = SHAFT_LEN
+	tiller_shaft.mesh = tm
+	tiller_shaft.material_override = wood
+	# Cylinder default axis is +Y. Pitch around X so +Y aims at the free end (−Z, +Y).
+	tiller_shaft.position = FREE_END_LOCAL * 0.5
+	var pitch_deg := rad_to_deg(atan2(-FREE_END_LOCAL.z, FREE_END_LOCAL.y))
+	tiller_shaft.rotation_degrees = Vector3(-pitch_deg, 0.0, 0.0)
+	tiller_assembly.add_child(tiller_shaft)
+
+	tiller_grip = MeshInstance3D.new()
 	var gm := SphereMesh.new()
-	gm.radius = 0.026
-	gm.height = 0.05
-	grip.mesh = gm
-	grip.material_override = wood
-	grip.position = Vector3(0.0, 0.04, 0.28)
-	tiller_view.add_child(grip)
+	gm.radius = 0.032
+	gm.height = 0.058
+	tiller_grip.mesh = gm
+	tiller_grip.material_override = wood
+	tiller_grip.position = FREE_END_LOCAL
+	tiller_assembly.add_child(tiller_grip)
+
+	# Both hands on the free-end half of the stick — never straddling the pivot.
+	hand_end = _make_hand(Color(0.96, 0.74, 0.58))
+	hand_mid = _make_hand(Color(0.93, 0.70, 0.52))
+	tiller_assembly.add_child(hand_end)
+	tiller_assembly.add_child(hand_mid)
 
 	hud = HelmHudScript.new()
 	hud.build()
@@ -95,6 +112,10 @@ func _ready() -> void:
 		start_scenario = int(env_scenario)
 	_load_scenario(start_scenario)
 
+	if OS.get_environment("SAILSIM_CAPTURE_NO_HELP") == "1":
+		help_on = false
+		hud.set_help_visible(false)
+
 	if OS.get_environment("SAILSIM_CAPTURE") == "1":
 		_capture_later()
 
@@ -103,12 +124,15 @@ func _make_hand(color: Color) -> Node3D:
 	var root := Node3D.new()
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.no_depth_test = true
+	mat.render_priority = 11
 
 	# Forearm comes from the windward/outboard side of the view toward the shaft.
 	var forearm := MeshInstance3D.new()
 	var fm := CapsuleMesh.new()
-	fm.radius = 0.028
-	fm.height = 0.26
+	fm.radius = 0.034
+	fm.height = 0.28
 	forearm.mesh = fm
 	forearm.material_override = mat
 	forearm.name = "Forearm"
@@ -116,7 +140,7 @@ func _make_hand(color: Color) -> Node3D:
 
 	var palm := MeshInstance3D.new()
 	var pm := BoxMesh.new()
-	pm.size = Vector3(0.07, 0.035, 0.09)
+	pm.size = Vector3(0.09, 0.04, 0.10)
 	palm.mesh = pm
 	palm.material_override = mat
 	palm.position = Vector3(0.0, 0.0, 0.0)
@@ -126,12 +150,12 @@ func _make_hand(color: Color) -> Node3D:
 	for i in 4:
 		var finger := MeshInstance3D.new()
 		var fmesh := CapsuleMesh.new()
-		fmesh.radius = 0.008
-		fmesh.height = 0.055
+		fmesh.radius = 0.013
+		fmesh.height = 0.08
 		finger.mesh = fmesh
 		finger.material_override = mat
 		finger.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-		finger.position = Vector3((i - 1.5) * 0.015, -0.005, -0.055)
+		finger.position = Vector3((i - 1.5) * 0.026, -0.005, -0.08)
 		root.add_child(finger)
 	return root
 
@@ -140,10 +164,13 @@ func _make_knee(color: Color) -> Node3D:
 	var root := Node3D.new()
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.no_depth_test = true
+	mat.render_priority = 9
 	var thigh := MeshInstance3D.new()
 	var tm := CapsuleMesh.new()
-	tm.radius = 0.07
-	tm.height = 0.34
+	tm.radius = 0.085
+	tm.height = 0.38
 	thigh.mesh = tm
 	thigh.material_override = mat
 	thigh.rotation_degrees = Vector3(95.0, 0.0, 0.0)
@@ -210,44 +237,62 @@ func _update_seat(dt: float) -> void:
 
 
 func _pose_camera_seat() -> void:
-	# Seat on the windward bench, looking inboard and down at the tiller across the lap.
-	var look_inboard := -seat_side * 24.0
+	# Seat on the windward bench, looking inboard and slightly down across the cockpit.
+	# Pivot stays aft/off-screen; free end of the tiller crosses the lap in the lower FOV.
+	var look_inboard := -seat_side * 22.0
 	camera.position = Vector3(seat_x, SEAT_Y, SEAT_Z)
 	camera.rotation_degrees = Vector3(
-		-18.0,
+		-14.0,
 		look_inboard,
 		rad_to_deg(-phys.heel) * 0.08 - seat_side * 1.5
 	)
-	knee.position = Vector3(seat_side * 0.30, -0.12, 0.18)
-	knee.rotation_degrees = Vector3(8.0, -seat_side * 20.0, seat_side * 12.0)
-	knee.scale = Vector3(1.2, 1.0, 1.0)
+	knee.position = Vector3(seat_side * 0.22, -0.42, -0.12)
+	knee.rotation_degrees = Vector3(8.0, -seat_side * 18.0, seat_side * 10.0)
+	knee.scale = Vector3(1.15, 1.0, 1.0)
 
 
 func _pose_tiller_visual() -> void:
-	# Hands and tiller mesh track phys.tiller 1:1. Bow heading is updated only in phys.step.
+	# Input moves the free end (hands). Assembly yaws about the stern pivot 1:1 with phys.tiller.
+	# Heading still comes only from phys.step — never from this pose.
+	# Match boat_visual: rotation.y = -tiller so +tiller swings free end to starboard (+X).
 	var tiller_deg := rad_to_deg(phys.tiller)
-	hands.position = Vector3(0.0, -0.28, -0.62)
-	# Whole grip assembly yaws with the tiller so the control feel is immediate.
-	hands.rotation_degrees = Vector3(0.0, tiller_deg, 0.0)
+	tiller_assembly.position = PIVOT_CAM + Vector3(-seat_side * 0.04, 0.0, 0.0)
+	tiller_assembly.rotation_degrees = Vector3(6.0, -tiller_deg, seat_side * 1.2)
 
-	tiller_view.position = Vector3(0.0, 0.0, 0.0)
-	tiller_view.rotation_degrees = Vector3(12.0, -seat_side * 4.0, seat_side * 2.0)
+	# Positive tiller * seat_side = stick swings toward the windward seat = pull toward self.
+	var toward_self := tiller_deg * seat_side
+	var push_amt := clampf((-toward_self + 28.0) / 56.0, 0.0, 1.0)
+	var pull_amt := 1.0 - push_amt
 
-	hand_aft.position = Vector3(seat_side * 0.02, 0.04, 0.20)
-	hand_aft.rotation_degrees = Vector3(5.0, 0.0, -seat_side * 90.0)
-	var aft_arm: MeshInstance3D = hand_aft.get_node("Forearm")
-	aft_arm.position = Vector3(seat_side * 0.16, 0.05, 0.04)
-	aft_arm.rotation_degrees = Vector3(15.0, -seat_side * 15.0, -seat_side * 75.0)
-	var aft_palm: MeshInstance3D = hand_aft.get_node("Palm")
-	aft_palm.scale = Vector3(1.35, 1.2, 1.25)
+	# Both palms on the free-end half (t ≥ 0.70). Slight +Y so they sit on top of the shaft.
+	# Spread them along the stick so both read as a two-handed grip ahead of the pivot.
+	var on_shaft := Vector3(0.0, 0.04, 0.0)
+	hand_end.position = FREE_END_LOCAL * 0.95 + on_shaft
+	hand_mid.position = FREE_END_LOCAL * 0.72 + on_shaft
+	hand_end.rotation_degrees = Vector3(8.0 + push_amt * 10.0, 0.0, -seat_side * 95.0)
+	hand_mid.rotation_degrees = Vector3(6.0 + push_amt * 8.0, 0.0, -seat_side * 90.0)
 
-	hand_fwd.position = Vector3(seat_side * 0.01, 0.02, -0.05)
-	hand_fwd.rotation_degrees = Vector3(3.0, 0.0, -seat_side * 88.0)
-	var fwd_arm: MeshInstance3D = hand_fwd.get_node("Forearm")
-	fwd_arm.position = Vector3(seat_side * 0.17, 0.04, 0.03)
-	fwd_arm.rotation_degrees = Vector3(12.0, -seat_side * 12.0, -seat_side * 72.0)
-	var fwd_palm: MeshInstance3D = hand_fwd.get_node("Palm")
-	fwd_palm.scale = Vector3(1.3, 1.15, 1.2)
+	# Shoulders/arms: extend when pushing the stick away, retract when pulling it in.
+	var reach := lerpf(0.10, 0.38, push_amt)
+	var lift := lerpf(0.08, -0.04, push_amt)
+	_pose_arm(hand_end, seat_side, reach, lift, push_amt, 1.4)
+	_pose_arm(hand_mid, seat_side, reach * 0.9, lift + 0.02, push_amt, 1.3)
+	hand_end.set_meta("pull_amt", pull_amt)
+
+
+func _pose_arm(hand: Node3D, side: float, reach: float, lift: float, push_amt: float, palm_scale: float) -> void:
+	var arm: MeshInstance3D = hand.get_node("Forearm")
+	# Forearm comes from windward/outboard toward the shaft; longer on push.
+	# Keep it offset so it does not paint over the whole stick length.
+	arm.position = Vector3(side * (0.16 + reach), lift + 0.02, 0.06 + push_amt * 0.03)
+	arm.rotation_degrees = Vector3(
+		18.0 + push_amt * 16.0,
+		-side * (18.0 + push_amt * 8.0),
+		-side * lerpf(48.0, 72.0, push_amt)
+	)
+	arm.scale = Vector3(1.0, lerpf(0.85, 1.28, push_amt), 1.0)
+	var palm: MeshInstance3D = hand.get_node("Palm")
+	palm.scale = Vector3(palm_scale, 1.15, 1.2)
 
 
 func _pose_helm(_dt: float, snap: bool) -> void:
@@ -338,6 +383,35 @@ func _capture_later() -> void:
 			hud.refresh(phys, str(scenarios[scenario_index].name), scenarios, scenario_index)
 			await get_tree().process_frame
 		print("CAPTURE_TILLER tiller_deg=", rad_to_deg(phys.tiller), " heading_delta_deg=", rad_to_deg(wrapf(phys.heading - h0, -PI, PI)))
+	# Push: stick away from windward seat (seat starboard → tiller to port).
+	if OS.get_environment("SAILSIM_CAPTURE_PUSH") == "1":
+		seat_side = 1.0
+		seat_x = SEAT_X
+		crossing = false
+		phys.tiller = -deg_to_rad(28.0)
+		phys.tiller_rate = 0.0
+		phys.helm_held = true
+		_pose_camera_seat()
+		_pose_tiller_visual()
+		boat.update_from(phys, 0.0)
+		hud.refresh(phys, str(scenarios[scenario_index].name), scenarios, scenario_index)
+		# Draw only — avoid process_frame which would release the tiller via _read_helm.
+		await RenderingServer.frame_post_draw
+		print("CAPTURE_PUSH tiller_deg=", rad_to_deg(phys.tiller), " seat_side=", seat_side)
+	# Pull: stick toward windward seat (seat starboard → tiller to starboard).
+	if OS.get_environment("SAILSIM_CAPTURE_PULL") == "1":
+		seat_side = 1.0
+		seat_x = SEAT_X
+		crossing = false
+		phys.tiller = deg_to_rad(28.0)
+		phys.tiller_rate = 0.0
+		phys.helm_held = true
+		_pose_camera_seat()
+		_pose_tiller_visual()
+		boat.update_from(phys, 0.0)
+		hud.refresh(phys, str(scenarios[scenario_index].name), scenarios, scenario_index)
+		await RenderingServer.frame_post_draw
+		print("CAPTURE_PULL tiller_deg=", rad_to_deg(phys.tiller), " seat_side=", seat_side)
 	if OS.get_environment("SAILSIM_CAPTURE_TACK") == "1":
 		for i in 220:
 			phys.set_tiller_input(-deg_to_rad(0.55))
@@ -355,6 +429,23 @@ func _capture_later() -> void:
 			boat.update_from(phys, 1.0 / 60.0)
 			_pose_helm(1.0 / 60.0, false)
 			await get_tree().process_frame
+	# Re-apply capture pose immediately before the shot so a late physics tick cannot release the tiller.
+	if OS.get_environment("SAILSIM_CAPTURE_PUSH") == "1":
+		phys.tiller = -deg_to_rad(28.0)
+		phys.tiller_rate = 0.0
+		phys.helm_held = true
+		_pose_camera_seat()
+		_pose_tiller_visual()
+		boat.update_from(phys, 0.0)
+		hud.refresh(phys, str(scenarios[scenario_index].name), scenarios, scenario_index)
+	elif OS.get_environment("SAILSIM_CAPTURE_PULL") == "1":
+		phys.tiller = deg_to_rad(28.0)
+		phys.tiller_rate = 0.0
+		phys.helm_held = true
+		_pose_camera_seat()
+		_pose_tiller_visual()
+		boat.update_from(phys, 0.0)
+		hud.refresh(phys, str(scenarios[scenario_index].name), scenarios, scenario_index)
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	var path := OS.get_environment("SAILSIM_CAPTURE_PATH")

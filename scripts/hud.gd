@@ -40,10 +40,11 @@ Mouse: trascina per tenere e muovere la barra
 F avanti, B retromarcia, N folle
 Gamepad: stick sinistro
 
-I tasti muovono la barra (mani), non la prua.
-Barra a sinistra → timone a dritta → la prua gira dopo.
+I tasti muovono l'estremità della barra (mani), non la prua.
+Spingi / tira la barra verso di te o via da te (moto trasversale).
+La barra è l'opposto del volante: barra a sinistra (babordo) → prua a dritta.
+Il perno (testa del timone) è a poppa, fuori campo; entrambe le mani sull'estremità libera.
 Siedi sempre sopravento, mai a cavalcioni sulla barra.
-Due mani sulla barra, una davanti all'altra.
 In virata passi sull'altro sopravento.
 Se lasci la barra, segue il carico del timone."""
 

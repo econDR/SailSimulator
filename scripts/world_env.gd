@@ -15,8 +15,8 @@ func build() -> void:
 	shader.code = """
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
-uniform vec3 deep_color : source_color = vec3(0.05, 0.22, 0.34);
-uniform vec3 shallow_color : source_color = vec3(0.12, 0.38, 0.48);
+uniform vec3 deep_color : source_color = vec3(0.04, 0.20, 0.32);
+uniform vec3 shallow_color : source_color = vec3(0.14, 0.42, 0.52);
 void vertex() {
 	float w1 = sin(VERTEX.x * 0.08 + TIME * 0.9) * 0.14;
 	float w2 = cos(VERTEX.z * 0.07 + TIME * 0.7) * 0.11;
@@ -47,33 +47,34 @@ void fragment() {
 	_rock(Vector3(28.0, 0.0, 90.0), 1.8)
 	_coast()
 
+	# Soft sun + cool fill: readable hull edges and water without a heavy post stack.
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48.0, 40.0, 0.0)
-	sun.light_color = Color(1.0, 0.96, 0.88)
-	sun.light_energy = 1.35
+	sun.rotation_degrees = Vector3(-52.0, 35.0, 0.0)
+	sun.light_color = Color(1.0, 0.97, 0.90)
+	sun.light_energy = 1.45
 	sun.shadow_enabled = false
 	add_child(sun)
 
 	var fill := DirectionalLight3D.new()
-	fill.rotation_degrees = Vector3(-20.0, -120.0, 0.0)
-	fill.light_color = Color(0.65, 0.78, 0.92)
-	fill.light_energy = 0.35
+	fill.rotation_degrees = Vector3(-18.0, -125.0, 0.0)
+	fill.light_color = Color(0.58, 0.74, 0.92)
+	fill.light_energy = 0.42
 	fill.shadow_enabled = false
 	add_child(fill)
 
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.58, 0.74, 0.86)
+	e.background_color = Color(0.52, 0.70, 0.84)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color(0.62, 0.74, 0.84)
-	e.ambient_light_energy = 0.55
+	e.ambient_light_color = Color(0.58, 0.72, 0.82)
+	e.ambient_light_energy = 0.58
 	e.fog_enabled = true
-	e.fog_light_color = Color(0.72, 0.82, 0.9)
-	e.fog_density = 0.0014
-	e.fog_aerial_perspective = 0.35
+	e.fog_light_color = Color(0.70, 0.81, 0.90)
+	e.fog_density = 0.0012
+	e.fog_aerial_perspective = 0.42
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	e.tonemap_exposure = 1.05
+	e.tonemap_exposure = 1.08
 	e.glow_enabled = false
 	env.environment = e
 	add_child(env)
